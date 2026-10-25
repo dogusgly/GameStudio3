@@ -33,6 +33,41 @@ public class PlayerMovement : MonoBehaviour
     public float oxygenDrainRate = 5f;
     private float currentOxygen;
 
+    // Low oxygen red screen flash
+    public Image lowOxygenFlash;
+    public float lowOxygenFlashDuration = 0.25f;
+    public float lowOxygenFlashAlpha = 0.3f;
+    private bool isLowOxygen = false;
+
+    // Health Settings
+    public Slider healthSlider;
+    public TextMeshProUGUI healthText;
+    public HealthBarUI healthBarUI;
+    public float maxHealth = 100f;
+    public float noOxygenDamage = 10f;
+    public float noOxygenDamageInterval = 2f;
+    public float enemyDamage = 15f;
+    public float damageCooldown = 1f; // Prevents one enemy from hitting every frame
+    private float currentHealth;
+    private float nextDamageTime = 0f;
+    private float noOxygenTimer = 0f;
+    private Coroutine screenFlashRoutine;
+
+    public GameOverUI gameOverUI;
+    private bool isDead = false;
+
+    // Damage feedback (screen shake + red flash)
+    public float enemyHitShake = 0.25f;
+    public float enemyHitFlashAlpha = 0.45f;
+    public float noOxygenHitShake = 0.12f;
+    public float noOxygenHitFlashAlpha = 0.3f;
+    public float hitShakeDuration = 0.3f;
+
+    // Low health warning: stronger shake and repeating red flash
+    public float lowHealthThreshold = 25f;
+    public float lowHealthFlashInterval = 1.5f;
+    private float nextLowHealthFlashTime = 0f;
+
     public Slider pearlProgressBar;
     public TextMeshProUGUI bossWarningText;
     private int collectedPearls = 0;
@@ -51,6 +86,14 @@ public class PlayerMovement : MonoBehaviour
         rb = GetComponent<Rigidbody>();
         mainCam = Camera.main;
         currentOxygen = maxOxygen;
+        currentHealth = maxHealth;
+
+        if (healthSlider != null)
+        {
+            healthSlider.maxValue = maxHealth;
+            healthSlider.value = currentHealth;
+        }
+        UpdateHealthUI();
 
         if (pearlProgressBar != null)
         {
@@ -69,6 +112,8 @@ public class PlayerMovement : MonoBehaviour
 
     void Update()
     {
+        if (isDead) return;
+
         if (!hasJumped)
         {
             if (Input.GetButtonDown("Jump"))
@@ -82,22 +127,60 @@ public class PlayerMovement : MonoBehaviour
 
         if (!bossSequenceStarted) currentOxygen -= oxygenDrainRate * Time.deltaTime;
 
+        // Out of oxygen: lose a chunk of health every few seconds instead of dying instantly
+        if (currentOxygen <= 0)
+        {
+            currentOxygen = 0;
+            if (!bossSequenceStarted)
+            {
+                noOxygenTimer += Time.deltaTime;
+                if (noOxygenTimer >= noOxygenDamageInterval)
+                {
+                    noOxygenTimer = 0f;
+                    ApplyDamage(noOxygenDamage, noOxygenHitShake, noOxygenHitFlashAlpha);
+                }
+            }
+        }
+        else
+        {
+            noOxygenTimer = 0f;
+        }
+
         if (oxygenSlider != null)
         {
             oxygenSlider.value = currentOxygen;
-            if (currentOxygen < 25f && currentOxygen > 0)
+            if (currentOxygen < 25f)
             {
                 if (oxygenFillImage != null) oxygenFillImage.color = Color.red;
                 if (mainCameraScript != null) mainCameraScript.isShaking = true;
+
+                // Flash the screen red once when oxygen first drops below the limit
+                if (!isLowOxygen) ScreenFlash(lowOxygenFlashAlpha);
+                isLowOxygen = true;
             }
             else
             {
                 if (oxygenFillImage != null) oxygenFillImage.color = Color.cyan;
                 if (mainCameraScript != null) mainCameraScript.isShaking = false;
+                isLowOxygen = false;
             }
         }
 
-        if (currentOxygen <= 0) Die();
+        if (currentHealth < lowHealthThreshold && currentHealth > 0)
+        {
+            if (mainCameraScript != null) mainCameraScript.isStrongShaking = true;
+            if (Time.time >= nextLowHealthFlashTime)
+            {
+                ScreenFlash(lowOxygenFlashAlpha);
+                nextLowHealthFlashTime = Time.time + lowHealthFlashInterval;
+            }
+        }
+        else if (mainCameraScript != null)
+        {
+            mainCameraScript.isStrongShaking = false;
+        }
+
+        if (currentHealth <= 0) Die();
 
         if (introDropTimer > 0)
         {
@@ -182,9 +265,13 @@ public class PlayerMovement : MonoBehaviour
         {
             if (!bossSequenceStarted) Die();
         }
-        else if (collision.gameObject.CompareTag("Enemy") || collision.gameObject.CompareTag("Boss"))
+        else if (collision.gameObject.CompareTag("Enemy"))
         {
-            Die();
+            TakeDamage(enemyDamage);
+        }
+        else if (collision.gameObject.CompareTag("Boss"))
+        {
+            RestartLevel();
         }
     }
 
@@ -197,7 +284,8 @@ public class PlayerMovement : MonoBehaviour
             Destroy(other.gameObject);
         }
 
-        if (other.CompareTag("Enemy") || other.CompareTag("Boss")) Die();
+        if (other.CompareTag("Enemy")) TakeDamage(enemyDamage);
+        if (other.CompareTag("Boss")) RestartLevel();
 
         if (other.CompareTag("Pearl"))
         {
@@ -297,8 +385,88 @@ public class PlayerMovement : MonoBehaviour
         }
     }
 
-    void Die()
+    void TakeDamage(float amount)
+    {
+        if (Time.time < nextDamageTime) return;
+        nextDamageTime = Time.time + damageCooldown;
+
+        ApplyDamage(amount, enemyHitShake, enemyHitFlashAlpha);
+    }
+
+    // Every health loss goes through here so it always gets the same feedback
+    void ApplyDamage(float amount, float shake, float flashAlpha)
+    {
+        currentHealth -= amount;
+        UpdateHealthUI();
+
+        if (mainCameraScript != null) mainCameraScript.HitShake(shake, hitShakeDuration);
+        ScreenFlash(flashAlpha);
+        nextLowHealthFlashTime = Time.time + lowHealthFlashInterval; // Don't cut the hit flash short
+        if (healthBarUI != null) healthBarUI.PlayHit(shake / noOxygenHitShake);
+
+        if (currentHealth <= 0) Die();
+    }
+
+    void ScreenFlash(float alpha)
+    {
+        if (lowOxygenFlash == null) return;
+        if (screenFlashRoutine != null) StopCoroutine(screenFlashRoutine);
+        screenFlashRoutine = StartCoroutine(ScreenFlashRoutine(alpha));
+    }
+
+    void UpdateHealthUI()
+    {
+        if (currentHealth < 0) currentHealth = 0;
+        if (healthSlider != null) healthSlider.value = currentHealth;
+        if (healthText != null) healthText.text = Mathf.CeilToInt(currentHealth).ToString();
+    }
+
+    IEnumerator ScreenFlashRoutine(float alpha)
+    {
+        Color c = lowOxygenFlash.color;
+        float t = 0f;
+        while (t < lowOxygenFlashDuration)
+        {
+            t += Time.deltaTime;
+            c.a = Mathf.Lerp(alpha, 0f, t / lowOxygenFlashDuration);
+            lowOxygenFlash.color = c;
+            yield return null;
+        }
+        c.a = 0f;
+        lowOxygenFlash.color = c;
+    }
+
+    void RestartLevel()
     {
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+    }
+
+    // Out of health or out of bounds: show the game over screen
+    void Die()
+    {
+        if (isDead) return;
+        isDead = true;
+
+        if (gameOverUI == null)
+        {
+            RestartLevel();
+            return;
+        }
+
+        // Clear warning effects so they don't freeze on screen while paused
+        if (screenFlashRoutine != null) StopCoroutine(screenFlashRoutine);
+        if (lowOxygenFlash != null)
+        {
+            Color c = lowOxygenFlash.color;
+            c.a = 0f;
+            lowOxygenFlash.color = c;
+        }
+        if (mainCameraScript != null)
+        {
+            mainCameraScript.isShaking = false;
+            mainCameraScript.isStrongShaking = false;
+        }
+
+        gameOverUI.Show();
     }
 }
