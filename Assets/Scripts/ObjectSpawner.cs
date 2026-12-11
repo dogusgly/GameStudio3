@@ -105,8 +105,29 @@ public class ObjectSpawner : MonoBehaviour
 
     GameObject SpawnObject(GameObject prefabToSpawn)
     {
-        float randomX = Random.Range(minX, maxX);
-        Vector3 spawnPosition = new Vector3(randomX, transform.position.y, 0f);
+        // Keep clear of the reef rocks along the sides (ReefSpawner knows how far in they reach)
+        float limit = ReefSpawner.ItemHalfWidthAt(transform.position.y);
+        float lo = Mathf.Max(minX, -limit), hi = Mathf.Min(maxX, limit);
+
+        // Don't spawn on top of an enemy or another pickup (e.g. a tank inside a jellyfish): try a few spots
+        Vector3 spawnPosition = Vector3.zero;
+        for (int attempt = 0; attempt < 10; attempt++)
+        {
+            spawnPosition = new Vector3(Random.Range(lo, hi), transform.position.y, 0f);
+            if (!OverlapsSpawnable(spawnPosition)) break;
+        }
         return Instantiate(prefabToSpawn, spawnPosition, Quaternion.identity);
+    }
+
+    const float SpawnClearRadius = 1.4f;
+
+    static bool OverlapsSpawnable(Vector3 position)
+    {
+        foreach (Collider c in Physics.OverlapSphere(position, SpawnClearRadius, ~0, QueryTriggerInteraction.Collide))
+        {
+            if (c.CompareTag("Enemy") || c.CompareTag("Oxygen") || c.CompareTag("Pearl") || c.CompareTag("Boss"))
+                return true;
+        }
+        return false;
     }
 }

@@ -1275,7 +1275,7 @@ MonoBehaviour:
   oxygenPrefab: {fileID: 3036920700685280188, guid: 230d8c5a82835f246843bafd8557fd74, type: 3}
   enemyPrefab: {fileID: 2327405620311840875, guid: eff4f10b1e9b3004b91d3d88487564a9, type: 3}
   pearlPrefab: {fileID: 3656993749641780211, guid: 86a1e65401de98d4f98095f621d00dd7, type: 3}
-  oxygenSpawnInterval: 7
+  oxygenSpawnInterval: 4.5
   enemySpawnInterval: 14
   pearlSpawnInterval: 5
   minX: -8
@@ -7615,7 +7615,8 @@ MonoBehaviour:
   screenMaxX: 8.5
   spriteRend: {fileID: 1430336199}
   harpoonPrefab: {fileID: 5481084245094377888, guid: 1ebc96d434304bc45a0cba6a487d35a7, type: 3}
-  harpoonCooldown: 2
+  harpoonCooldown: 1.5
+  harpoonAutoAimRange: 7
   bossPrefab: {fileID: 2050179359199065749, guid: eda7791c71759a14596c21790a5a8cff, type: 3}
   bossHealthBar: {fileID: 947301150}
   oxygenSlider: {fileID: 558850484}

@@ -10,11 +10,13 @@ public class DarkChaser : MonoBehaviour
     enum State { Lurk, Stalk, Telegraph, Lunge, Recover, Leave }
 
     [Header("Senses")]
-    public float detectRange = 9f;      // Starts stalking inside this distance
-    public float lungeRange = 4.5f;     // Starts the attack inside this distance
+    public float detectRange = 3.5f;    // Wakes up when the player is this close...
+    [Range(0.05f, 1f)] public float wakeLight = 0.3f; // ...or when the player's light on it is at least this strong
+    public float lungeRange = 3.5f;     // Starts the attack inside this distance
+    public int health = 2;              // Harpoon hits to kill it
 
     [Header("Speeds (EnemyChaser is 2.5)")]
-    public float lurkSpeed = 0.8f;
+    public float lurkSpeed = 0f;        // 0 = motionless until the player gets close
     public float stalkSpeed = 3.6f;
     public float lungeSpeed = 12f;
     public float leaveSpeed = 6f;
@@ -22,13 +24,13 @@ public class DarkChaser : MonoBehaviour
     [Header("Timing")]
     public float telegraphTime = 0.4f;  // Fair warning for the player before the lunge
     public float lungeTime = 0.45f;
-    public float recoverTime = 0.9f;
+    public float recoverTime = 0.45f;   // Pause between one lunge and the next attack
     public int maxLunges = 3;
 
     [Header("Visuals")]
     public SpriteRenderer bodySprite;   // Hidden in the dark
     public GlowLight lure;              // Optional child GlowLight on the lure tip
-    public float lureIdleIntensity = 0.35f;
+    public float lureIdleIntensity = 0.4f;   // Same as the oxygen tank / pearl halos
     public float lureFlashIntensity = 1f;
     [Tooltip("Body alpha when outside the light circle. 0 = completely invisible.")]
     [Range(0f, 1f)] public float hiddenAlpha = 0f;
@@ -44,6 +46,7 @@ public class DarkChaser : MonoBehaviour
     private Vector3 driftDir;
     private Vector3 recoverVelocity;
     private Color bodyBaseColor = Color.white;
+    private float hitFlashTimer;
 
     void Start()
     {
@@ -71,9 +74,11 @@ public class DarkChaser : MonoBehaviour
         switch (state)
         {
             case State.Lurk:
+                // Sits perfectly still, lit like a loot halo: the player can't tell monster from treasure until it's close
                 Move(driftDir * lurkSpeed);
-                SetLure(lureIdleIntensity + Mathf.Sin(Time.time * 2f) * 0.1f);
-                if (dist <= detectRange) state = State.Stalk;
+                SetLure(lureIdleIntensity);
+                // Wakes when the player gets close OR the player's light (circle / lantern beam) touches it
+                if (dist <= detectRange || LightOnMe() >= wakeLight) state = State.Stalk;
                 break;
 
             case State.Stalk:
@@ -169,18 +174,50 @@ public class DarkChaser : MonoBehaviour
         if (lure != null) lure.SetIntensity(Mathf.Clamp01(value));
     }
 
+    // 0 = in the dark, 1 = fully inside the player's light
+    float LightOnMe()
+    {
+        if (DarknessOverlay.Instance != null) return DarknessOverlay.Instance.LightAt(transform.position);
+        if (player != null)
+            return 1f - Mathf.SmoothStep(0f, 1f, (Vector3.Distance(transform.position, player.position) - revealRadiusNoOverlay) / 1.5f);
+        return 1f;
+    }
+
+    // Harpoon auto-aim only locks onto it once the player can actually see it (or it is already awake)
+    public bool IsRevealed => state != State.Lurk || LightOnMe() >= wakeLight;
+
+    // Two harpoon hits kill it. A hit also wakes it up.
+    public void TakeHarpoonHit(GameObject hitEffectPrefab)
+    {
+        if (state == State.Leave) return;
+        health--;
+        if (health <= 0)
+        {
+            if (hitEffectPrefab != null) Instantiate(hitEffectPrefab, transform.position, Quaternion.identity);
+            AudioManager.PlaySfx(Sfx.EnemyExplode);
+            Destroy(gameObject);
+            return;
+        }
+
+        hitFlashTimer = 0.25f;
+        AudioManager.PlaySfx(Sfx.EnemyExplode);
+        if (state == State.Lurk) state = State.Stalk;
+    }
+
     void UpdateVisibility()
     {
         if (bodySprite == null) return;
 
-        float light;
-        if (DarknessOverlay.Instance != null) light = DarknessOverlay.Instance.LightAt(transform.position);
-        else if (player != null)
-            light = 1f - Mathf.SmoothStep(0f, 1f, (Vector3.Distance(transform.position, player.position) - revealRadiusNoOverlay) / 1.5f);
-        else light = 1f;
-
+        float light = LightOnMe();
         Color c = bodyBaseColor;
         c.a = Mathf.Lerp(hiddenAlpha, bodyBaseColor.a, light);
+
+        if (hitFlashTimer > 0f)
+        {
+            hitFlashTimer -= Time.deltaTime;
+            bool on = Mathf.Repeat(hitFlashTimer * 24f, 1f) > 0.5f;
+            if (on) { c = Color.Lerp(c, new Color(1f, 0.25f, 0.25f, c.a), 0.8f); c.a = Mathf.Max(c.a, 0.6f); } // Visible even in the dark: you hit something
+        }
         bodySprite.color = c;
     }
 

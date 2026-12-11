@@ -47,14 +47,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7705c02dfa07afc4d9526521456711d9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BossAI
-  health: 5
+  health: 10
   moveSpeed: 1.2
   patrolWidth: 5.5
   chargeInterval: 5
   telegraphTime: 0.8
-  chargeSpeed: 11
+  chargeSpeed: 12
   chargeMaxDistance: 9
   returnSpeed: 5
+  enrageSpeedMultiplier: 1.6
+  enrageIntervalMultiplier: 0.7
+  enrageDamageMultiplier: 1.35
   spriteFacesRight: 1
 --- !u!54 &-6795897420640188501
 Rigidbody:

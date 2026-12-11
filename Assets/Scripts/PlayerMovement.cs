@@ -20,8 +20,13 @@ public class PlayerMovement : MonoBehaviour
 
     // Harpoon Settings
     public GameObject harpoonPrefab;
-    public float harpoonCooldown = 1.0f;
+    public float harpoonCooldown = 1.5f;
+    public float harpoonAutoAimRange = 14f; // Enemies farther than this (or off-screen) aren't locked onto
     private float nextHarpoonTime = 0f;
+
+    // 0 = just thrown, 1 = ready (drives the bottom-left cooldown icon)
+    public float HarpoonCharge => harpoonCooldown <= 0f ? 1f : Mathf.Clamp01(1f - (nextHarpoonTime - Time.time) / harpoonCooldown);
+    public float HarpoonRemaining => Mathf.Max(0f, nextHarpoonTime - Time.time);
     private Vector3 lastAimDirection = Vector3.up;
 
     public GameObject bossPrefab;
@@ -141,6 +146,8 @@ public class PlayerMovement : MonoBehaviour
     public float knockbackSpeed = 9f;
     public float knockbackTime = 0.2f;
     private float knockbackTimer = 0f;
+    public float topWallDamage = 10f;   // Health lost each time the top edge of the screen catches the diver
+    private float topWallTimer = 0f;
     private Vector3 knockbackVelocity;
 
     private Rigidbody rb;
@@ -188,6 +195,11 @@ public class PlayerMovement : MonoBehaviour
         }
 
         if (bossWarningText != null) bossWarningText.gameObject.SetActive(false);
+
+        HarpoonCooldownUI.Create(this);
+
+        // Swim bubbles: round textured bubbles instead of the default square particle
+        foreach (ParticleSystemRenderer psr in GetComponentsInChildren<ParticleSystemRenderer>(true)) BubbleFX.Apply(psr);
 
         AudioManager.SetBreathing(false); // AudioManager survives scene reloads; silence until the dive starts
 
@@ -506,6 +518,16 @@ public class PlayerMovement : MonoBehaviour
         }
         else if (isDashing) rb.linearVelocity = dashDirection * dashSpeed;
         else rb.linearVelocity = movement.normalized * moveSpeed;
+
+        // Pressed against the top edge: the camera carries us down, we can't swim up through it
+        if (topWallTimer > 0f)
+        {
+            topWallTimer -= Time.fixedDeltaTime;
+            float drag = mainCameraScript != null ? mainCameraScript.speed : 2f;
+            Vector3 v = rb.linearVelocity;
+            v.y = Mathf.Min(v.y, -drag);
+            rb.linearVelocity = v;
+        }
     }
 
     void LateUpdate()
@@ -531,15 +553,18 @@ public class PlayerMovement : MonoBehaviour
             shootAnimTimer = shootAnimTime;
             AudioManager.PlaySfx(Sfx.HarpoonThrow);
 
+            // Auto-aim: the boss first, otherwise the nearest on-screen enemy (jellyfish are never targeted)
             BossAI target = activeBoss != null && activeBoss.IsTargetable ? activeBoss : null;
+            GameObject enemyTarget = target == null ? Harpoon.FindEnemyTarget(transform.position, harpoonAutoAimRange) : null;
             Vector3 aim = lastAimDirection;
             float spawnOffset = 1.5f;
-            if (target != null)
+            if (target != null || enemyTarget != null)
             {
-                Vector3 toBoss = target.AimPoint - transform.position;
-                toBoss.z = 0f;
-                if (toBoss.sqrMagnitude > 0f) aim = toBoss.normalized;
-                spawnOffset = Mathf.Min(spawnOffset, toBoss.magnitude * 0.5f);
+                Vector3 aimPoint = target != null ? target.AimPoint : Harpoon.AimPointOf(enemyTarget);
+                Vector3 toTarget = aimPoint - transform.position;
+                toTarget.z = 0f;
+                if (toTarget.sqrMagnitude > 0f) aim = toTarget.normalized;
+                spawnOffset = Mathf.Min(spawnOffset, toTarget.magnitude * 0.5f);
             }
 
             Vector3 spawnPosition = transform.position + aim * spawnOffset;
@@ -550,16 +575,30 @@ public class PlayerMovement : MonoBehaviour
             Harpoon harpoonScript = newHarpoon.GetComponent<Harpoon>();
             if (harpoonScript != null)
             {
-                harpoonScript.Launch(aim, target);
+                harpoonScript.Launch(aim, target, enemyTarget);
             }
         }
+    }
+
+    // Falling behind the scrolling camera: the top edge used to be instant death.
+    // Now it drags the diver down with the camera and hurts a little each second it stays pressed against it.
+    void HitTopWall()
+    {
+        if (bossSequenceStarted || isDead) return; // Camera is parked during the boss fight
+        topWallTimer = 0.15f;
+        TakeHit(topWallDamage, transform.position + Vector3.up); // Same hurt animation, shake and flash as any hit
+    }
+
+    void OnCollisionStay(Collision collision)
+    {
+        if (collision.gameObject.CompareTag("DeathWall")) HitTopWall();
     }
 
     void OnCollisionEnter(Collision collision)
     {
         if (collision.gameObject.CompareTag("DeathWall"))
         {
-            if (!bossSequenceStarted) Die();
+            HitTopWall();
         }
         else if (collision.gameObject.CompareTag("Enemy"))
         {
@@ -567,8 +606,15 @@ public class PlayerMovement : MonoBehaviour
         }
         else if (collision.gameObject.CompareTag("Boss"))
         {
-            TakeHit(bossContactDamage, collision.transform.position);
+            TakeHit(BossBiteDamage(collision.gameObject), collision.transform.position);
         }
+    }
+
+    // Boss bite damage; grows once the boss is below half health
+    float BossBiteDamage(GameObject boss)
+    {
+        BossAI ai = boss.GetComponentInParent<BossAI>();
+        return bossContactDamage * (ai != null ? ai.DamageMultiplier : 1f);
     }
 
     void OnTriggerEnter(Collider other)
@@ -582,7 +628,7 @@ public class PlayerMovement : MonoBehaviour
         }
 
         if (other.CompareTag("Enemy") && !other.TryGetComponent<ContactHazard>(out _)) TakeDamage(enemyDamage);
-        if (other.CompareTag("Boss")) TakeHit(bossContactDamage, other.transform.position);
+        if (other.CompareTag("Boss")) TakeHit(BossBiteDamage(other.gameObject), other.transform.position);
 
         if (other.CompareTag("Pearl"))
         {
@@ -655,10 +701,13 @@ public class PlayerMovement : MonoBehaviour
     void StartBossSequence()
     {
         bossSequenceStarted = true;
+        currentHealth = maxHealth;   // Go into the boss fight at full health
+        UpdateHealthUI();
         if (flashingFromOxygen || suppressScreenFlashDuringBoss) ClearScreenFlash();
         isLowOxygen = false;
         if (oxygenBarUI != null) oxygenBarUI.lowWarning = false;
         if (spawnerScript != null) spawnerScript.StopForBossFight();
+        ReefSpawner.BeginBossArena(); // Level 1: side walls fade, seabed rises in the bottom corners
         if (mainCameraScript != null)
         {
             mainCameraScript.isDiving = false;

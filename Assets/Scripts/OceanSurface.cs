@@ -124,7 +124,7 @@ public class OceanSurface : MonoBehaviour
                   new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
         col.color = g;
         ParticleSystemRenderer r = go.GetComponent<ParticleSystemRenderer>();
-        if (splashMaterial != null) r.sharedMaterial = splashMaterial;
+        BubbleFX.Apply(r);
         r.sortingOrder = sortingOrder + 1;
     }
 

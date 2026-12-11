@@ -63,7 +63,7 @@ public class DashFX : MonoBehaviour
         size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.4f));
 
         ParticleSystemRenderer r = go.GetComponent<ParticleSystemRenderer>();
-        if (bubbleMaterial != null) r.sharedMaterial = bubbleMaterial;
+        BubbleFX.Apply(r); // Smooth round bubbles instead of the default square particle
         r.sortingOrder = 6;
     }
 

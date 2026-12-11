@@ -213,19 +213,21 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 102eddb8aab25e7428bf21365fc45226, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DarkChaser
-  detectRange: 9
-  lungeRange: 4.5
-  lurkSpeed: 0.8
+  detectRange: 3.5
+  wakeLight: 0.3
+  lungeRange: 3.5
+  health: 2
+  lurkSpeed: 0
   stalkSpeed: 3.6
   lungeSpeed: 12
   leaveSpeed: 6
   telegraphTime: 0.4
   lungeTime: 0.45
-  recoverTime: 0.9
+  recoverTime: 0.45
   maxLunges: 3
   bodySprite: {fileID: 1209056106298187877}
   lure: {fileID: 5902184761358748380}
-  lureIdleIntensity: 0.35
+  lureIdleIntensity: 0.4
   lureFlashIntensity: 1
   hiddenAlpha: 0
   revealRadiusNoOverlay: 4

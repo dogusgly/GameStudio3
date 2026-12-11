@@ -69,6 +69,11 @@ public class OxygenBarUI : MonoBehaviour
     public Image background;
     public TextMeshProUGUI label;
 
+    [Header("Moving icon")]
+    [Tooltip("The bar's child called 'Image' rides the fill level: with a normal bar it sits on top of the fill and sinks as it drains; with a segmented bar (pearls) it rises as the bar fills.")]
+    public bool iconFollowsFill = true;
+    public float iconSmoothTime = 0.22f;
+
     public Gradient colors;
     public bool lowWarning = true;
     [Range(0f, 1f)] public float warningLevel = 0.3f;
@@ -166,6 +171,41 @@ public class OxygenBarUI : MonoBehaviour
             trailValue = slider.normalizedValue;
             lastValue = slider.normalizedValue;
         }
+
+        Transform iconTransform = transform.Find("Image");
+        if (iconTransform != null) icon = (RectTransform)iconTransform;
+        if (icon != null && slider != null) iconY = IconTargetY(slider.normalizedValue);
+    }
+
+    // ---------- Icon that rides the fill level ----------
+    private RectTransform icon;
+    private float iconY, iconVelocity;
+
+    // Where the icon's centre should be (in the bar's local space) for fill level v
+    float IconTargetY(float v)
+    {
+        if (fill == null || icon == null) return iconY;
+        var area = (RectTransform)fill.transform.parent;
+        var corners = new Vector3[4];
+        area.GetWorldCorners(corners);                        // 0 = bottom-left, 1 = top-left
+        float bottom = rect.InverseTransformPoint(corners[0]).y;
+        float top = rect.InverseTransformPoint(corners[1]).y;
+        float levelY = Mathf.Lerp(bottom, top, Mathf.Clamp01(v));
+
+        // The icon's centre sits exactly on the fill line: it sinks as the tank empties and
+        // climbs as pearls are collected. (anchoredPosition is the pivot, so correct for it.)
+        float pivotShift = (0.5f - icon.pivot.y) * icon.rect.height;
+        return levelY + pivotShift;
+    }
+
+    void UpdateIcon(float v)
+    {
+        if (!iconFollowsFill || icon == null) return;
+        float target = IconTargetY(v);
+        iconY = Mathf.SmoothDamp(iconY, target, ref iconVelocity, iconSmoothTime, Mathf.Infinity, Time.unscaledDeltaTime);
+        Vector2 p = icon.anchoredPosition;
+        p.y = iconY;
+        icon.anchoredPosition = p;
     }
 
     // White bar behind the fill that slowly catches up: shows how much was just lost
@@ -278,6 +318,7 @@ public class OxygenBarUI : MonoBehaviour
         if (!Application.isPlaying) return;
         if (slider == null || fill == null) return;
         float v = slider.normalizedValue;
+        UpdateIcon(v);
 
         if (segmented && cells != null)
         {

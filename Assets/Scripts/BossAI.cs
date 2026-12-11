@@ -17,6 +17,12 @@ public class BossAI : MonoBehaviour
     public float chargeSpeed = 11f;
     public float chargeMaxDistance = 9f;
     public float returnSpeed = 5f;
+    [Tooltip("Below half health everything speeds up by this much: patrol, tell, charge and return.")]
+    [Min(1f)] public float enrageSpeedMultiplier = 1.35f;
+    [Tooltip("Below half health the wait between charges is multiplied by this (smaller = more frequent attacks).")]
+    [Range(0.2f, 1f)] public float enrageIntervalMultiplier = 0.75f;
+    [Tooltip("Below half health a bite hurts this much more.")]
+    [Min(1f)] public float enrageDamageMultiplier = 1.35f;
 
     [Header("Visuals")]
     public bool spriteFacesRight = true;
@@ -91,6 +97,9 @@ public class BossAI : MonoBehaviour
 
     bool Enraged => health <= MaxHealth / 2;
 
+    // How much harder this boss's bite hits right now (1 normally, more once enraged)
+    public float DamageMultiplier => Enraged ? enrageDamageMultiplier : 1f;
+
     Vector3 PatrolPoint()
     {
         Vector3 basePos = (cam != null ? new Vector3(0f, cam.position.y, 0f) : Vector3.zero) + new Vector3(0f, patrolOffset.y, 0f);
@@ -103,7 +112,7 @@ public class BossAI : MonoBehaviour
     {
         if (player == null || isDefeated) return;
 
-        float speedMul = Enraged ? 1.35f : 1f;
+        float speedMul = Enraged ? enrageSpeedMultiplier : 1f;
         stateTimer -= Time.deltaTime;
 
         switch (state)
@@ -120,7 +129,7 @@ public class BossAI : MonoBehaviour
                 if (chargeTimer <= 0f)
                 {
                     state = State.Telegraph;
-                    stateTimer = telegraphTime / speedMul;
+                    stateTimer = Mathf.Max(0.5f, telegraphTime / speedMul); // Never so short the bite can't be dodged
                     if (spriteRend != null && attackSprite != null) spriteRend.sprite = attackSprite;
                     AudioManager.PlaySfx(Sfx.ChaserLunge, -0.4f); // Low roar
                 }
@@ -167,7 +176,7 @@ public class BossAI : MonoBehaviour
                 if (Vector3.Distance(transform.position, target) < 0.2f)
                 {
                     state = State.Patrol;
-                    chargeTimer = chargeInterval / speedMul;
+                    chargeTimer = Enraged ? chargeInterval * enrageIntervalMultiplier / speedMul : chargeInterval;
                     SetTilt(0f);
                 }
                 break;

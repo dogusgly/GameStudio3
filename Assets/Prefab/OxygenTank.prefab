@@ -84,17 +84,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 745ac0672b32ddd45a338b9439b67a00, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GlowLight
-  glowColor: {r: 0.3, g: 1, b: 0.8, a: 1}
-  radius: 1.8
-  intensity: 0.75
+  glowColor: {r: 1, g: 0.9, b: 0.4, a: 1}
+  radius: 0.75
+  intensity: 0.4
   pulseSpeed: 3
   pulseAmount: 0.25
   offset: {x: 0, y: 0, z: 0}
   onlyInDarkLevels: 1
-  drawItemAboveDarkness: 1
+  drawItemAboveDarkness: 0
   itemSortingOrder: 105
   glowSortingOrder: 110
-  revealRadius: 1.4
+  revealRadius: 0
+  hideUntilLit: 0
+  hideItemUntilLit: 1
 --- !u!1001 &7523215705104361821
 PrefabInstance:
   m_ObjectHideFlags: 0

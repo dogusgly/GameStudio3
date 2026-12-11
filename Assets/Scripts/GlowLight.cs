@@ -20,6 +20,15 @@ public class GlowLight : MonoBehaviour
     [Tooltip("Also lights up the darkness around the item (world units). 0 = only the halo.")]
     public float revealRadius = 0f;
 
+    [Tooltip("Halo stays invisible until the player's light circle or lantern beam reaches the item.")]
+    public bool hideUntilLit = false;
+
+    [Tooltip("The item's own sprites are fully invisible until the player's light circle or lantern beam reaches them.")]
+    public bool hideItemUntilLit = false;
+
+    private SpriteRenderer[] itemSprites;
+    private float[] itemAlpha;
+
     public static readonly System.Collections.Generic.List<GlowLight> Active = new System.Collections.Generic.List<GlowLight>();
 
     void OnEnable() { Active.Add(this); }
@@ -49,6 +58,13 @@ public class GlowLight : MonoBehaviour
             }
         }
 
+        if (hideItemUntilLit)
+        {
+            itemSprites = GetComponentsInChildren<SpriteRenderer>(); // Before the halo exists, so it isn't included
+            itemAlpha = new float[itemSprites.Length];
+            for (int i = 0; i < itemSprites.Length; i++) itemAlpha[i] = itemSprites[i].color.a;
+        }
+
         GameObject g = new GameObject("Glow");
         g.transform.SetParent(transform, false);
         g.transform.localPosition = offset + new Vector3(0f, 0f, -1.05f); // In front of the overlay
@@ -61,9 +77,24 @@ public class GlowLight : MonoBehaviour
     {
         if (glow == null) return;
 
+        if (itemSprites != null && DarknessOverlay.Instance != null)
+        {
+            // Runs after other scripts' Update (PearlShine rewrites the colour every frame), so the alpha sticks
+            float lit = DarknessOverlay.Instance.LightAt(transform.position + offset);
+            for (int i = 0; i < itemSprites.Length; i++)
+            {
+                if (itemSprites[i] == null) continue;
+                Color sc = itemSprites[i].color;
+                sc.a = itemAlpha[i] * lit;
+                itemSprites[i].color = sc;
+            }
+        }
+
         float pulse = 1f + Mathf.Sin(Time.time * pulseSpeed + phase) * pulseAmount;
         Color c = glowColor;
         c.a = intensity * pulse;
+        if (hideUntilLit && DarknessOverlay.Instance != null)
+            c.a *= DarknessOverlay.Instance.LightAt(transform.position + offset); // 0 in the dark, 1 inside the light
         glow.color = c;
 
         // Sized against the scale at spawn, so the halo follows FloatingItem pulses and shrinks with a flying pearl
